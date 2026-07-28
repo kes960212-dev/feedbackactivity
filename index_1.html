@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 피드백 초안, 교사의 판단으로 완성하기</title>
+<style>
+:root{
+  color-scheme: light;
+  --surface-1:#fcfcfb; --page:#f4f6fa; --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --baseline:#c3c2b7; --border:rgba(11,11,11,0.10);
+  --blue:#2a78d6; --blue-deep:#1c5cab; --blue-bg:#eaf2fc;
+  --orange:#eb6834; --aqua:#1baf7a; --yellow:#eda100; --magenta:#e87ba4; --violet:#4a3aa7;
+  --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b;
+  --radius:14px;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+body{
+  font-family: "Pretendard", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  background:var(--page); color:var(--ink); line-height:1.6; font-size:15px;
+}
+a{color:var(--blue);}
+button{font-family:inherit; cursor:pointer;}
+textarea,input,select{font-family:inherit; font-size:15px;}
+
+/* ===== Layout ===== */
+.app{max-width:1080px; margin:0 auto; padding:0 16px 80px;}
+header.topbar{
+  background:linear-gradient(135deg,#1c5cab,#2a78d6 55%,#3987e5);
+  color:#fff; padding:26px 16px 20px; margin:0 -16px 0;
+}
+.topbar-inner{max-width:1080px;margin:0 auto;padding:0 16px;}
+.topbar h1{font-size:22px; font-weight:800; letter-spacing:-0.3px;}
+.topbar p.sub{opacity:.85; font-size:13.5px; margin-top:4px;}
+.userchip{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:99px;padding:3px 12px;font-size:13px;margin-top:10px;}
+.userchip b{font-weight:700;}
+.userchip button{background:none;border:none;color:#fff;opacity:.8;font-size:12px;text-decoration:underline;}
+
+nav.steps{
+  position:sticky; top:0; z-index:50; background:#fff; margin:0 -16px;
+  border-bottom:1px solid var(--border); box-shadow:0 1px 6px rgba(11,40,80,.06);
+}
+.steps-inner{max-width:1080px;margin:0 auto;display:flex;overflow-x:auto;padding:0 8px;}
+.steps button{
+  flex:0 0 auto; background:none; border:none; border-bottom:3px solid transparent;
+  padding:13px 14px 10px; font-size:14px; font-weight:600; color:var(--ink-2);
+  display:flex;align-items:center;gap:7px; white-space:nowrap;
+}
+.steps button .n{
+  width:21px;height:21px;border-radius:50%;background:#e8ecf3;color:var(--ink-2);
+  display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;
+}
+.steps button.active{color:var(--blue-deep); border-bottom-color:var(--blue);}
+.steps button.active .n{background:var(--blue); color:#fff;}
+.steps button:disabled{opacity:.45; cursor:not-allowed;}
+
+main{padding-top:26px;}
+section.screen{display:none;}
+section.screen.visible{display:block; animation:fade .25s ease;}
+@keyframes fade{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+
+.card{
+  background:var(--surface-1); border:1px solid var(--border); border-radius:var(--radius);
+  padding:22px; margin-bottom:18px;
+}
+.card h2{font-size:19px; font-weight:800; margin-bottom:6px; letter-spacing:-0.2px;}
+.card h3{font-size:16px; font-weight:700; margin-bottom:8px;}
+.card p.desc{color:var(--ink-2); font-size:14px; margin-bottom:14px;}
+.banner{
+  border:1.5px solid #bcd4f2; background:#f2f7fe; color:var(--blue-deep);
+  border-radius:12px; padding:13px 18px; font-weight:700; font-size:14.5px;
+  text-align:center; margin:14px 0;
+}
+.banner.amber{border-color:#f2ddb0;background:#fdf7ea;color:#8a6100;}
+.pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700;}
+.pill.b{background:var(--blue-bg);color:var(--blue-deep);}
+.pill.g{background:#e6f6ee;color:#0a7a46;}
+.pill.o{background:#fdeee6;color:#b34a1d;}
+.pill.v{background:#eeecfa;color:var(--violet);}
+.pill.m{background:#fdeef4;color:#b0356a;}
+.pill.y{background:#fdf3dc;color:#8a6100;}
+
+.btn{
+  border:none; border-radius:10px; padding:11px 20px; font-size:15px; font-weight:700;
+  background:var(--blue); color:#fff; transition:filter .15s;
+}
+.btn:hover{filter:brightness(1.07);}
+.btn:disabled{background:#c9d4e2;cursor:not-allowed;}
+.btn.ghost{background:#fff;color:var(--blue-deep);border:1.5px solid var(--blue);}
+.btn.small{padding:7px 14px;font-size:13.5px;border-radius:8px;}
+.btn.gray{background:#eef1f5;color:var(--ink-2);}
+
+table.tbl{width:100%;border-collapse:collapse;font-size:14px;}
+table.tbl th{background:var(--blue);color:#fff;padding:9px 12px;font-size:13.5px;text-align:center;}
+table.tbl th:first-child{border-radius:8px 0 0 0;}
+table.tbl th:last-child{border-radius:0 8px 0 0;}
+table.tbl td{border-bottom:1px solid var(--grid);padding:9px 12px;vertical-align:top;}
+table.tbl tr td:first-child{background:#f7f8f6;font-weight:700;text-align:center;white-space:nowrap;}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;}
+@media(max-width:820px){.grid2,.grid3,.grid4{grid-template-columns:1fr;}}
+
+/* ===== Home ===== */
+.flowline{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 6px;}
+.flowline .fstep{
+  flex:1;min-width:180px;background:#fff;border:1.5px solid var(--grid);border-radius:12px;
+  padding:14px;position:relative;
+}
+.flowline .fstep .fn{width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px;margin-bottom:8px;}
+.flowline .fstep b{display:block;font-size:14.5px;margin-bottom:3px;}
+.flowline .fstep span{font-size:12.5px;color:var(--ink-2);}
+.namebox{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;}
+.namebox input{flex:1;min-width:200px;border:1.5px solid var(--grid);border-radius:10px;padding:11px 14px;}
+.namebox input:focus{outline:2px solid var(--blue);border-color:transparent;}
+
+/* ===== Criteria cards ===== */
+.crit{border:1.5px solid var(--grid);border-radius:12px;padding:14px 16px;background:#fff;}
+.crit .cname{font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px;margin-bottom:5px;}
+.crit .dot{width:10px;height:10px;border-radius:3px;}
+.crit .q{font-size:13.5px;color:var(--ink-2);}
+
+/* ===== Case cards ===== */
+.case-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;}
+@media(max-width:700px){.case-grid{grid-template-columns:1fr;}}
+.case-card{
+  border:2px solid var(--grid); border-radius:14px; background:#fff; padding:18px;
+  text-align:left; transition:border-color .15s, box-shadow .15s; position:relative;
+}
+.case-card:hover{border-color:var(--blue); box-shadow:0 3px 14px rgba(42,120,214,.13);}
+.case-card.selected{border-color:var(--blue); background:var(--blue-bg);}
+.case-card .avatar{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;margin-bottom:8px;}
+.case-card h4{font-size:16px;margin-bottom:2px;}
+.case-card .ai{font-size:13.5px;color:var(--ink-2);margin:6px 0;}
+.case-card .ai u{text-decoration-color:var(--blue);}
+.case-card .cnt{position:absolute;top:14px;right:14px;}
+
+/* ===== Practice layout ===== */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;}
+@media(max-width:860px){.duo{grid-template-columns:1fr;}}
+.paper{
+  background:#fffdf5;border:1.5px solid #e8e2c8;border-radius:12px;padding:18px;
+  font-size:14.5px; line-height:1.85;
+}
+.paper h4{font-size:15px;margin-bottom:8px;color:#6b5d1f;}
+.aidraft{
+  background:#f0f6ff;border:1.5px solid #bcd4f2;border-radius:12px;padding:16px;font-size:14.5px;
+}
+.aidraft h4{font-size:14px;color:var(--blue-deep);margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+.reviewnote{background:#fdf3f3;border:1.5px solid #f0caca;border-radius:12px;padding:14px 16px;font-size:13.5px;color:#8f2f2f;margin-top:10px;}
+.reviewnote b{display:block;margin-bottom:3px;}
+
+.checkrow{
+  display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid var(--grid);
+}
+.checkrow:last-child{border-bottom:none;}
+.checkrow .ctext{flex:1;}
+.checkrow .ctext b{font-size:14.5px;}
+.checkrow .ctext span{display:block;font-size:13px;color:var(--ink-2);}
+.seg{display:flex;gap:0;border:1.5px solid var(--grid);border-radius:9px;overflow:hidden;flex:0 0 auto;}
+.seg button{border:none;background:#fff;padding:7px 13px;font-size:13px;font-weight:600;color:var(--ink-2);}
+.seg button.on-yes{background:#e6f6ee;color:#0a7a46;}
+.seg button.on-no{background:#fdeee6;color:#b34a1d;}
+
+textarea.fb{
+  width:100%; min-height:130px; border:1.5px solid var(--grid); border-radius:12px;
+  padding:14px; resize:vertical; line-height:1.7;
+}
+textarea.fb:focus{outline:2px solid var(--blue); border-color:transparent;}
+.charcount{font-size:12px;color:var(--muted);text-align:right;margin-top:3px;}
+.hintchips{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 4px;}
+.hintchips button{
+  border:1px solid var(--grid);background:#fff;border-radius:99px;padding:5px 12px;font-size:12.5px;color:var(--ink-2);
+}
+.hintchips button:hover{border-color:var(--blue);color:var(--blue-deep);}
+
+.radiolist label{
+  display:flex;gap:9px;align-items:flex-start;padding:9px 10px;border:1.5px solid var(--grid);
+  border-radius:10px;margin-bottom:7px;font-size:14px;background:#fff;cursor:pointer;
+}
+.radiolist label:has(input:checked){border-color:var(--blue);background:var(--blue-bg);}
+.radiolist input{margin-top:4px;accent-color:var(--blue);}
+.radiolist .sc{display:block;font-size:12.5px;color:var(--ink-2);}
+
+/* ===== Gallery / vote ===== */
+.fbcard{border:1.5px solid var(--grid);border-radius:13px;background:#fff;padding:16px 18px;margin-bottom:12px;position:relative;}
+.fbcard.best{border-color:var(--yellow);background:#fffdf2;box-shadow:0 2px 12px rgba(237,161,0,.12);}
+.fbcard.mine{border-color:var(--blue);}
+.fbcard .who{display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:13.5px;color:var(--ink-2);}
+.fbcard .who b{color:var(--ink);font-size:14px;}
+.fbcard .fbtext{font-size:14.5px;line-height:1.75;white-space:pre-wrap;}
+.fbcard .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.votebar{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--grid);}
+.votebtn{
+  border:1.5px solid var(--blue);background:#fff;color:var(--blue-deep);border-radius:99px;
+  padding:6px 16px;font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px;
+}
+.votebtn.voted{background:var(--blue);color:#fff;}
+.votebtn:disabled{opacity:.5;cursor:not-allowed;}
+.votecount{font-size:13px;color:var(--ink-2);}
+.bestbadge{position:absolute;top:-11px;right:14px;background:var(--yellow);color:#5c3d00;font-size:12px;font-weight:800;border-radius:99px;padding:3px 12px;}
+.subtabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+.subtabs button{
+  border:1.5px solid var(--grid);background:#fff;border-radius:99px;padding:7px 15px;font-size:13.5px;font-weight:600;color:var(--ink-2);
+}
+.subtabs button.active{border-color:var(--blue);background:var(--blue);color:#fff;}
+
+/* ===== Charts ===== */
+.viz-root{background:var(--surface-1);}
+.chart-title{font-size:14px;font-weight:700;margin-bottom:2px;}
+.chart-sub{font-size:12.5px;color:var(--muted);margin-bottom:12px;}
+.hbar-row{display:grid;grid-template-columns:150px 1fr 40px;align-items:center;gap:10px;margin-bottom:9px;font-size:13px;}
+.hbar-row .lbl{color:var(--ink-2);text-align:right;line-height:1.3;}
+.hbar-track{background:#eef0ee;border-radius:0 4px 4px 0;height:22px;position:relative;}
+.hbar-fill{height:100%;border-radius:0 4px 4px 0;background:var(--blue);min-width:2px;transition:width .5s ease;}
+.hbar-row .val{font-weight:700;font-variant-numeric:tabular-nums;}
+.hbar-row.clickable{cursor:pointer;}
+.hbar-row.clickable:hover .lbl{color:var(--blue-deep);}
+.hbar-row.sel .hbar-fill{background:var(--blue-deep);}
+.hbar-row.sel .lbl{color:var(--blue-deep);font-weight:700;}
+.stattiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+@media(max-width:700px){.stattiles{grid-template-columns:repeat(2,1fr);}}
+.stattile{background:#fff;border:1.5px solid var(--grid);border-radius:12px;padding:14px 16px;}
+.stattile .k{font-size:12.5px;color:var(--muted);margin-bottom:2px;}
+.stattile .v{font-size:26px;font-weight:800;letter-spacing:-0.5px;}
+.stattile .v small{font-size:13px;font-weight:600;color:var(--ink-2);}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin-top:10px;}
+.legend .li{display:inline-flex;align-items:center;gap:5px;}
+.legend .sw{width:10px;height:10px;border-radius:3px;}
+
+/* ===== misc ===== */
+.toast{
+  position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#222;color:#fff;
+  border-radius:99px;padding:10px 22px;font-size:14px;z-index:99;opacity:0;pointer-events:none;
+  transition:opacity .25s;
+}
+.toast.show{opacity:1;}
+.modebadge{position:fixed;right:14px;bottom:14px;z-index:60;font-size:12px;border-radius:99px;padding:5px 13px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.12);}
+.modebadge.live{background:#e6f6ee;color:#0a7a46;border:1px solid #b2e3c8;}
+.modebadge.demo{background:#fdf3dc;color:#8a6100;border:1px solid #f0ddae;}
+.footer-note{font-size:12.5px;color:var(--muted);text-align:center;margin-top:34px;}
+details.guide{border:1.5px solid var(--grid);border-radius:12px;background:#fff;padding:0;margin-bottom:12px;}
+details.guide summary{padding:13px 16px;font-weight:700;font-size:14px;cursor:pointer;color:var(--blue-deep);}
+details.guide .inner{padding:0 16px 16px;}
+.compare-cols{display:grid;grid-template-columns:1fr 26px 1fr;gap:8px;align-items:stretch;margin-bottom:10px;}
+.compare-cols .arrow{display:flex;align-items:center;justify-content:center;color:var(--blue);font-weight:800;}
+.aibub{background:#fef9e8;border:1px solid #f0e3ae;border-radius:10px;padding:10px 13px;font-size:13.5px;}
+.tbub{background:#f0f8f2;border:1px solid #c4e3cd;border-radius:10px;padding:10px 13px;font-size:13.5px;}
+.tbub mark{background:#d3e9d9;border-radius:4px;padding:0 3px;font-weight:700;}
+.empty{padding:30px;text-align:center;color:var(--muted);font-size:14px;border:1.5px dashed var(--grid);border-radius:12px;}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <h1>🤖 AI 피드백 초안, 교사의 판단으로 완성하기</h1>
+    <p class="sub">주장하는 글 AI 피드백 검토·수정 → 동료와 비교·투표 → 학습데이터 분석과 맞춤형 피드백 설계</p>
+    <span class="userchip" id="userChip" style="display:none;">👩‍🏫 <b id="userChipName"></b> <button onclick="app.resetUser()">변경</button></span>
+  </div>
+</header>
+
+<nav class="steps">
+  <div class="steps-inner" id="stepNav">
+    <button data-screen="home" class="active"><span class="n">🏠</span>시작</button>
+    <button data-screen="learn"><span class="n">1</span>기준 알기</button>
+    <button data-screen="practice"><span class="n">2</span>피드백 수정 실습</button>
+    <button data-screen="gallery"><span class="n">3</span>함께 보기·투표</button>
+    <button data-screen="analytics"><span class="n">4</span>데이터 분석·맞춤 설계</button>
+    <button data-screen="dashboard"><span class="n">📊</span>결과 대시보드</button>
+  </div>
+</nav>
+
+<main class="app">
+<!-- ============ 시작 ============ -->
+<section class="screen visible" id="screen-home">
+  <div class="card">
+    <h2>연수 흐름 안내</h2>
+    <p class="desc">6학년 국어 「주장하는 글쓰기」(우리 학교에서 일회용품 사용을 줄이자)를 사례로, AI 피드백 초안을 교사의 교육적 판단으로 완성하는 과정을 실습합니다.</p>
+    <div class="flowline">
+      <div class="fstep"><div class="fn">1</div><b>AI 초안</b><span>학생 글에 대한 AI 피드백 초안 확인</span></div>
+      <div class="fstep"><div class="fn">2</div><b>교사 수정</b><span>4대 기준으로 점검하고 직접 수정</span></div>
+      <div class="fstep"><div class="fn">3</div><b>함께 보기·투표</b><span>같은 글을 고른 동료의 피드백 비교, 베스트 투표</span></div>
+      <div class="fstep"><div class="fn">4</div><b>다음 수업 설계</b><span>학습데이터 분석으로 맞춤형 피드백·수업 설계</span></div>
+    </div>
+    <div class="banner">AI가 준 피드백은 <u>초안</u>이고, 최종 피드백은 <u>교사의 교육적 판단</u>으로 완성됩니다.</div>
+  </div>
+  <div class="card">
+    <h2>참여자 이름 입력</h2>
+    <p class="desc">실명 또는 닉네임을 입력해 주세요. 제출한 피드백과 투표에 이 이름이 표시됩니다.</p>
+    <div class="namebox">
+      <input type="text" id="nameInput" maxlength="20" placeholder="예: 김에듀 / 파랑새샘" onkeydown="if(event.key==='Enter')app.saveName()">
+      <button class="btn" onclick="app.saveName()">시작하기 →</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 1. 기준 알기 ============ -->
+<section class="screen" id="screen-learn">
+  <div class="card">
+    <h2>AI 피드백 초안은 4개의 질문으로 검토</h2>
+    <p class="desc">피드백을 학생에게 전달하기 전, 아래 네 가지 기준으로 점검합니다.</p>
+    <div class="grid2">
+      <div class="crit"><div class="cname"><span class="dot" style="background:var(--blue)"></span>근거성</div><div class="q">이 피드백은 학생의 실제 응답에 근거하는가?</div></div>
+      <div class="crit"><div class="cname"><span class="dot" style="background:var(--aqua)"></span>실행성</div><div class="q">학생이 다음에 무엇을 해야 하는지 보이는가?</div></div>
+      <div class="crit"><div class="cname"><span class="dot" style="background:var(--orange)"></span>안전성</div><div class="q">단정·낙인·비교·성격 추정이 없는가?</div></div>
+      <div class="crit"><div class="cname"><span class="dot" style="background:var(--violet)"></span>환류성</div><div class="q">다음 수업에서 교사가 바꿀 장면으로 이어지는가?</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>교사 검토 메모 — 제출 전 스스로 묻기</h2>
+    <div class="grid2">
+      <div class="crit"><div class="cname">✅ 행동 제안이 구체적인가?</div><div class="q">"더 노력하세요"가 아니라 학생이 바로 할 수 있는 한 가지 행동인가</div></div>
+      <div class="crit"><div class="cname">✅ 학생 자료와 실제로 연결되는가?</div><div class="q">학생 글의 문장·자료를 짚어 말하고 있는가</div></div>
+      <div class="crit"><div class="cname">✅ 놓친 보완점은 없는가?</div><div class="q">AI 초안이 칭찬만 하고 지나친 부분은 없는가</div></div>
+      <div class="crit"><div class="cname">✅ 바로 전달 가능한 문장인가?</div><div class="q">학생이 읽고 바로 이해할 수 있는 말인가</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>AI 초안을 교사 피드백으로 바꾸기 — 표현 전환 예시</h2>
+    <p class="desc">칭찬으로 끝나는 초안에, 학생이 다음에 고칠 <b>한 가지 행동</b>을 더합니다.</p>
+    <div id="transformExamples"></div>
+    <div class="banner">피드백은 칭찬으로 끝나지 않고, 학생이 다음에 고칠 <u>한 가지 행동</u>을 보여주어야 합니다.</div>
+  </div>
+
+  <div class="card">
+    <h2>피드백 초안을 후속 수업으로 연결하기</h2>
+    <p class="desc">피드백에서 확인된 어려움은 다음 수업에서 바꿀 장면으로 이어져야 합니다.</p>
+    <table class="tbl">
+      <thead><tr><th style="width:40%">확인된 어려움</th><th>다음 수업에서 바꿀 장면</th></tr></thead>
+      <tbody id="difficultyTable"></tbody>
+    </table>
+    <div class="banner">이 활동의 끝은 AI 피드백 생성이 아니라, <u>다음 수업에서 무엇을 다시 가르칠지</u> 정하는 것입니다.</div>
+    <div style="text-align:center;margin-top:8px;"><button class="btn" onclick="app.go('practice')">실습 시작하기 →</button></div>
+  </div>
+</section>
+
+<!-- ============ 2. 피드백 수정 실습 ============ -->
+<section class="screen" id="screen-practice">
+  <div class="card" id="caseSelectCard">
+    <h2>사례 선택 — 학생 글 고르기</h2>
+    <p class="desc">6학년 국어 · 주장하는 글쓰기 「우리 학교에서 일회용품 사용을 줄이자」. 한 학생을 골라 AI 피드백 초안을 검토·수정해 보세요.</p>
+    <div class="case-grid" id="caseGrid"></div>
+  </div>
+
+  <div id="practiceArea" style="display:none;">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2 id="practiceTitle"></h2>
+        <button class="btn small gray" onclick="app.backToCases()">← 다른 학생 선택</button>
+      </div>
+      <div class="duo" style="margin-top:12px;">
+        <div class="paper" id="studentEssay"></div>
+        <div>
+          <div class="aidraft" id="aiDraftBox"></div>
+          <div class="reviewnote" id="reviewNoteBox"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>① 4대 기준으로 AI 초안 점검하기</h3>
+      <p class="desc">AI 초안이 각 기준을 충족하는지 판단해 보세요. "보완 필요"가 곧 수정 포인트입니다.</p>
+      <div id="criteriaChecks"></div>
+    </div>
+
+    <div class="card">
+      <h3>② 교사 수정 피드백 작성하기</h3>
+      <p class="desc">AI 초안을 그대로 옮기지 말고, 학생 글의 실제 문장에 근거해 <b>다음에 할 한 가지 행동</b>이 보이도록 다시 써 보세요.</p>
+      <div class="hintchips" id="hintChips"></div>
+      <textarea class="fb" id="revisedFb" placeholder="예) ○○한 점이 좋습니다. 다음에는 ~을 한 가지 추가해 봅시다." oninput="app.onFbInput()"></textarea>
+      <div class="charcount"><span id="fbCount">0</span>자</div>
+    </div>
+
+    <div class="card">
+      <h3>③ 확인된 어려움 분류 → 다음 수업 장면 정하기</h3>
+      <p class="desc">이 학생의 글에서 확인된 어려움 유형을 고르면, 연결할 다음 수업 장면이 제안됩니다.</p>
+      <div class="grid2">
+        <div>
+          <b style="font-size:13.5px;color:var(--ink-2);">확인된 어려움</b>
+          <div class="radiolist" id="difficultyRadios" style="margin-top:8px;"></div>
+        </div>
+        <div>
+          <b style="font-size:13.5px;color:var(--ink-2);">다음 수업에서 바꿀 장면</b>
+          <div class="radiolist" id="sceneRadios" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>④ 제출 전 자기 점검</h3>
+      <div id="memoChecks"></div>
+      <div style="text-align:center;margin-top:16px;">
+        <button class="btn" id="submitFbBtn" onclick="app.submitFeedback()">수정 피드백 제출하기</button>
+        <p class="desc" style="margin-top:8px;" id="submitHint"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3. 함께 보기 · 투표 ============ -->
+<section class="screen" id="screen-gallery">
+  <div class="card">
+    <h2>같은 글을 고른 선생님들의 피드백 함께 보기</h2>
+    <p class="desc">같은 학생 글을 선택한 선생님들이 어떻게 수정했는지 비교하고, <b>가장 잘 된 피드백 1개</b>에 투표해 보세요. (학생별 1표, 다시 누르면 취소)</p>
+    <div class="subtabs" id="galleryTabs"></div>
+    <details class="guide">
+      <summary>💡 투표 전 다시 보기 — 좋은 피드백의 기준</summary>
+      <div class="inner">
+        <div class="grid4" style="margin-top:4px;">
+          <div class="crit"><div class="cname" style="font-size:13.5px;"><span class="dot" style="background:var(--blue)"></span>근거성</div><div class="q" style="font-size:12.5px;">학생의 실제 문장에 근거하는가</div></div>
+          <div class="crit"><div class="cname" style="font-size:13.5px;"><span class="dot" style="background:var(--aqua)"></span>실행성</div><div class="q" style="font-size:12.5px;">다음 행동이 보이는가</div></div>
+          <div class="crit"><div class="cname" style="font-size:13.5px;"><span class="dot" style="background:var(--orange)"></span>안전성</div><div class="q" style="font-size:12.5px;">단정·낙인·비교가 없는가</div></div>
+          <div class="crit"><div class="cname" style="font-size:13.5px;"><span class="dot" style="background:var(--violet)"></span>환류성</div><div class="q" style="font-size:12.5px;">다음 수업으로 이어지는가</div></div>
+        </div>
+      </div>
+    </details>
+    <div id="galleryList"></div>
+  </div>
+</section>
+
+<!-- ============ 4. 데이터 분석 · 맞춤 설계 ============ -->
+<section class="screen" id="screen-analytics">
+  <div class="card viz-root">
+    <h2>가상 학급 학습데이터 살펴보기</h2>
+    <p class="desc">6학년 2반(26명)의 주장하는 글쓰기 수행 기록입니다. 피드백 과정에서 확인된 어려움을 유형별로 집계했습니다. <b>막대를 클릭</b>해 지원할 학생군을 선택하세요.</p>
+    <div class="stattiles" id="statTiles"></div>
+    <div class="grid2">
+      <div>
+        <div class="chart-title">확인된 어려움 유형별 학생 수</div>
+        <div class="chart-sub">한 학생당 가장 두드러진 어려움 1개 기준 · 단위: 명</div>
+        <div id="typeChart"></div>
+      </div>
+      <div>
+        <div class="chart-title">4대 글쓰기 요소 학급 평균 달성률</div>
+        <div class="chart-sub">교사 채점 루브릭(0~2점) 기준 · 단위: %</div>
+        <div id="rubricChart"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="groupDetailCard" style="display:none;">
+    <h2 id="groupDetailTitle"></h2>
+    <p class="desc" id="groupDetailDesc"></p>
+    <div class="duo">
+      <div>
+        <h3 style="font-size:14.5px;">이 학생군의 실제 응답 예시</h3>
+        <div id="groupSamples"></div>
+      </div>
+      <div>
+        <h3 style="font-size:14.5px;">데이터 요약</h3>
+        <div id="groupStats"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="designCard" style="display:none;">
+    <h2>맞춤형 피드백 · 다음 수업 설계하기</h2>
+    <p class="desc">선택한 학생군의 데이터를 근거로, 공통 피드백 문장과 다음 수업에서 바꿀 장면을 설계해 제출하세요.</p>
+    <h3 style="font-size:14.5px;">① 데이터에서 읽은 것 (해석)</h3>
+    <textarea class="fb" id="designInsight" style="min-height:80px;" placeholder="예) 이 학생들은 자료를 인용하지만 출처를 말하지 못한다. 자료 찾기가 아니라 '출처 말하기' 연습이 필요하다."></textarea>
+    <h3 style="font-size:14.5px;margin-top:14px;">② 이 학생군에게 전할 공통 피드백 문장</h3>
+    <textarea class="fb" id="designFeedback" style="min-height:80px;" placeholder="예) ○○을 근거로 든 점이 좋습니다. 다음에는 자료의 제목과 출처를 한 문장으로 소개해 봅시다."></textarea>
+    <h3 style="font-size:14.5px;margin-top:14px;">③ 다음 수업에서 바꿀 장면</h3>
+    <div class="radiolist" id="designSceneRadios"></div>
+    <div style="text-align:center;margin-top:10px;">
+      <button class="btn" onclick="app.submitDesign()">맞춤 설계 제출하기</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>선생님들의 맞춤 설계 함께 보기</h2>
+    <p class="desc">다른 선생님들은 같은 데이터를 어떻게 해석하고 설계했는지 실시간으로 확인해 보세요.</p>
+    <div id="designList"><div class="empty">아직 제출된 설계가 없습니다.</div></div>
+  </div>
+</section>
+
+<!-- ============ 결과 대시보드 ============ -->
+<section class="screen" id="screen-dashboard">
+  <div class="card viz-root">
+    <h2>제출 현황 대시보드</h2>
+    <p class="desc">연수 참여 선생님들의 제출·투표 현황을 실시간으로 집계합니다. (진행자용 화면)</p>
+    <div class="stattiles" id="dashTiles"></div>
+    <div class="grid2">
+      <div>
+        <div class="chart-title">사례별 제출 수</div>
+        <div class="chart-sub">학생 글별 수정 피드백 제출 건수 · 단위: 건</div>
+        <div id="dashCaseChart"></div>
+      </div>
+      <div>
+        <div class="chart-title">4대 기준 "충족" 판정 비율</div>
+        <div class="chart-sub">제출 시 점검 결과 집계 · 단위: %</div>
+        <div id="dashCritChart"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>🏆 사례별 베스트 피드백 (득표순)</h2>
+    <div id="dashBest"></div>
+  </div>
+  <div class="card">
+    <h2>확인된 어려움 분류 결과</h2>
+    <p class="desc">선생님들이 분류한 어려움 유형 분포 — 다음 연수·수업 설계의 근거가 됩니다.</p>
+    <div id="dashDiffChart"></div>
+    <div style="text-align:center;margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+      <button class="btn ghost" onclick="app.downloadCSV('feedbacks')">피드백 CSV 다운로드</button>
+      <button class="btn ghost" onclick="app.downloadCSV('designs')">맞춤 설계 CSV 다운로드</button>
+    </div>
+  </div>
+  <p class="footer-note">AI가 준 피드백은 초안이고, 최종 피드백은 교사의 교육적 판단으로 완성됩니다.</p>
+</section>
+</main>
+
+<div class="toast" id="toast"></div>
+<div class="modebadge demo" id="modeBadge">⏳ 연결 확인 중…</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+"use strict";
+/* ================================================================
+   Firebase 설정
+   ================================================================ */
+const firebaseConfig = {
+  apiKey: "AIzaSyC-uY6CC5oQREEH59CJ6HV8EhG6u2b_OMQ",
+  authDomain: "ai-teacher-ca8fc.firebaseapp.com",
+  projectId: "ai-teacher-ca8fc",
+  storageBucket: "ai-teacher-ca8fc.firebasestorage.app",
+  messagingSenderId: "844977721895",
+  appId: "1:844977721895:web:783e532630dbec9a5cf402"
+};
+const COL_FB = "aifb_feedbacks";
+const COL_DS = "aifb_designs";
+
+/* ================================================================
+   콘텐츠 데이터 — 6학년 국어 · 주장하는 글쓰기 (일회용품 줄이기)
+   ================================================================ */
+const CRITERIA = [
+  {id:"ground", name:"근거성", q:"이 피드백은 학생의 실제 응답에 근거하는가?", color:"var(--blue)", pill:"b"},
+  {id:"act",    name:"실행성", q:"학생이 다음에 무엇을 해야 하는지 보이는가?", color:"var(--aqua)", pill:"g"},
+  {id:"safe",   name:"안전성", q:"단정·낙인·비교·성격 추정이 없는가?", color:"var(--orange)", pill:"o"},
+  {id:"loop",   name:"환류성", q:"다음 수업에서 교사가 바꿀 장면으로 이어지는가?", color:"var(--violet)", pill:"v"},
+];
+const MEMO = [
+  {id:"m1", t:"행동 제안이 구체적인가?", s:"학생이 바로 할 수 있는 한 가지 행동이 담겨 있다"},
+  {id:"m2", t:"학생 자료와 실제로 연결되는가?", s:"학생 글의 문장·자료를 짚어 말하고 있다"},
+  {id:"m3", t:"놓친 보완점은 없는가?", s:"AI 초안이 칭찬만 하고 지나친 부분을 보완했다"},
+  {id:"m4", t:"바로 전달 가능한 문장인가?", s:"학생이 읽고 바로 이해할 수 있는 말이다"},
+];
+const DIFFICULTIES = [
+  {id:"d1", icon:"🔍", t:"근거의 출처가 불분명함",              scene:"s1"},
+  {id:"d2", icon:"⚖️", t:"대안은 제시했지만 실현 가능성 설명이 부족함", scene:"s2"},
+  {id:"d3", icon:"💬", t:"상대 반론은 들었지만 답변이 약함",     scene:"s3"},
+  {id:"d4", icon:"💗", t:"가치 판단은 있으나 구체 자료가 부족함", scene:"s4"},
+  {id:"d5", icon:"✏️", t:"토론 후 생각 변화가 짧게 표현됨",      scene:"s5"},
+];
+const SCENES = [
+  {id:"s1", icon:"📄", t:"자료 제목·출처 말하기 문장틀 연습"},
+  {id:"s2", icon:"🔗", t:"“이 대안이 왜 효과적인가?” 근거 연결 활동"},
+  {id:"s3", icon:"🗣️", t:"반론 인정–답변–주장 유지 구조 연습"},
+  {id:"s4", icon:"📚", t:"가치 주장에 자료 근거 붙이기 활동"},
+  {id:"s5", icon:"📝", t:"토론 전 주장과 토론 후 주장을 비교해 쓰기"},
+];
+const CASES = [
+  {
+    id:"seoa", name:"서아", emoji:"👧", color:"#fdeef4",
+    essay:"저는 우리 학교에서 일회용품 사용을 줄여야 한다고 생각합니다. 일회용품은 지구를 아프게 합니다. 우리가 쓰고 버린 플라스틱 컵과 비닐봉지는 땅과 바다를 오염시키고, 동물들이 고통을 받게 됩니다. 지구는 우리 모두의 집이므로 소중히 지켜야 합니다. 그러므로 우리 학교에서도 일회용품 사용을 줄이면 좋겠습니다.",
+    aiDraft:"환경 보호 관점이 좋습니다.",
+    review:"근거 보완 행동이 없음 — 가치 주장은 분명하지만 뒷받침할 사례·자료 추가를 안내하지 않음",
+    defaultDiff:"d4",
+    hints:["…라는 주장이 분명합니다.","다음에는 주장을 뒷받침할 사례나 자료를 한 가지 추가해 봅시다."],
+    example:"환경을 지키자는 주장이 분명합니다. <mark>다음에는</mark> 그 주장을 뒷받침할 사례나 자료를 한 가지 추가해 봅시다.", exKey:"다음에는"
+  },
+  {
+    id:"minjun", name:"민준", emoji:"👦", color:"#eaf2fc",
+    essay:"우리 학교 급식실에서는 하루에 일회용 컵이 약 300개나 사용된다고 합니다. 또 환경 동아리 조사에 따르면 학교 쓰레기의 절반 이상이 일회용품이었습니다. 저는 우리 학교에서 일회용품 사용을 줄여야 한다고 생각합니다. 일회용품은 편리하지만 문제가 많기 때문입니다.",
+    aiDraft:"현실적인 문제를 잘 고려했습니다.",
+    review:"자료와 주장 연결을 더 확인해야 함 — 수치 자료는 있으나 주장과 어떻게 이어지는지 설명이 없음",
+    defaultDiff:"d1",
+    hints:["…를 근거로 든 점이 좋습니다.","그 자료가 왜 주장과 연결되는지 한 문장으로 설명해 봅시다."],
+    example:"급식실 현실을 근거로 든 점이 좋습니다. 다만 그 자료가 왜 ‘일회용품을 줄이자’는 주장과 연결되는지 <mark>한 문장으로</mark> 설명해 봅시다.", exKey:"한 문장으로"
+  },
+  {
+    id:"hayun", name:"하윤", emoji:"👧🏻", color:"#eeecfa",
+    essay:"일회용품 사용을 줄이는 것에 반대하는 친구들은 ‘개인 컵을 쓰면 위생에 문제가 생기고 씻기도 불편하다’고 말합니다. 하지만 저는 그래도 우리 학교에서 일회용품을 줄여야 한다고 생각합니다. 환경이 더 중요하기 때문입니다.",
+    aiDraft:"반대 입장이 분명합니다.",
+    review:"반론 답변 부족을 놓침 — 상대 반론을 소개했지만 그에 대한 구체적인 답변이 없음",
+    defaultDiff:"d3",
+    hints:["상대측 반론을 예상한 점은 좋습니다.","그 반론을 먼저 인정한 뒤 내 입장을 다시 설명해 봅시다."],
+    example:"상대측 반론을 예상한 점은 좋습니다. 다음에는 그 반론을 <mark>먼저 인정한 뒤</mark> 내 입장을 다시 설명해 봅시다.", exKey:"먼저 인정한 뒤"
+  },
+  {
+    id:"jiwoo", name:"지우", emoji:"🧒", color:"#e6f6ee",
+    essay:"일회용품을 무조건 금지하는 것은 어렵다고 생각합니다. 감염병이 유행할 때나 물을 쓰기 어려운 날에는 일회용품이 필요할 수도 있기 때문입니다. 하지만 평소에는 줄이는 것이 좋습니다. 그래서 저는 상황에 따라 일회용품을 제한적으로 허용하면서 줄여 나가야 한다고 생각합니다.",
+    aiDraft:"균형 잡힌 의견입니다.",
+    review:"표현 조정과 기준 명료화 필요 — ‘어떤 상황·기준일 때 허용하는지’가 불분명함",
+    defaultDiff:"d2",
+    hints:["여러 조건을 함께 고려한 점이 좋습니다.","‘어떤 기준일 때 제한적으로 허용할 수 있는지’를 더 분명히 정리해 봅시다."],
+    example:"여러 조건을 함께 고려한 점이 좋습니다. 다만 ‘어떤 기준일 때 제한적으로 허용할 수 있는지’를 <mark>더 분명히</mark> 정리해 봅시다.", exKey:"더 분명히"
+  },
+];
+/* 가상 학급 학습데이터 (6학년 2반 · 26명) */
+const CLASSDATA = {
+  types:{d1:7, d2:5, d3:6, d4:4, d5:4},
+  rubric:[
+    {k:"주장 명료성", v:78},{k:"근거 제시", v:54},{k:"자료–주장 연결", v:47},{k:"반론 대응", v:42},
+  ],
+  samples:{
+    d1:["“인터넷에서 봤는데 일회용품이 많이 버려진다고 합니다.”","“어떤 조사에서 그렇게 나왔다고 합니다.”","“뉴스에서 봤습니다.”"],
+    d2:["“일회용품 대신 개인 컵을 쓰면 됩니다.” (왜 효과적인지 설명 없음)","“학교에 텀블러 세척기를 두면 해결됩니다.” (실현 방법·비용 언급 없음)"],
+    d3:["“위생 문제가 있다고 하지만 저는 그래도 줄여야 한다고 생각합니다.” (반론에 대한 답 없음)","“불편하다는 의견도 있지만 환경이 더 중요합니다.”"],
+    d4:["“지구는 소중하니까 일회용품을 쓰면 안 됩니다.”","“환경을 지키는 것은 우리의 의무입니다.” (구체 자료 없음)"],
+    d5:["“토론을 하고 나서 생각이 조금 바뀌었습니다.” (무엇이 어떻게 바뀌었는지 없음)","“친구 말을 듣고 보니 그런 것 같습니다.”"],
+  },
+  stats:{
+    d1:{weak:"근거 제시 평균 0.8/2점", note:"자료를 인용하지만 제목·출처를 말하지 못함. 자료 ‘찾기’가 아니라 ‘출처 말하기’가 과제."},
+    d2:{weak:"자료–주장 연결 평균 0.9/2점", note:"대안 아이디어는 풍부하나 ‘왜 효과적인가’ 설명이 빠짐."},
+    d3:{weak:"반론 대응 평균 0.7/2점", note:"반론을 소개만 하고 답변 없이 자기 주장을 반복함."},
+    d4:{weak:"근거 제시 평균 0.6/2점", note:"가치 언어(소중하다, 지켜야 한다)는 강하지만 뒷받침 자료가 없음."},
+    d5:{weak:"전후 비교 서술 평균 0.5/2점", note:"토론 후 변화가 한 문장 이하. 전/후 주장을 나란히 쓰는 틀이 필요."},
+  }
+};
+</script>
+<script>
+"use strict";
+/* ================================================================
+   데이터 계층 — Firestore 연결 (실패 시 브라우저 내 데모 모드)
+   ================================================================ */
+const store = {
+  live:false, db:null, feedbacks:[], designs:[], listeners:[],
+  onChange(cb){ this.listeners.push(cb); },
+  emit(){ this.listeners.forEach(cb=>cb()); },
+
+  init(){
+    try{
+      if(!firebaseConfig.apiKey) throw new Error("no config");
+      firebase.initializeApp(firebaseConfig);
+      this.db = firebase.firestore();
+      this.db.collection(COL_FB).onSnapshot(snap=>{
+        this.feedbacks = snap.docs.map(d=>({id:d.id, ...d.data()}));
+        this.live = true; setModeBadge(true); this.emit();
+      }, err=>{ console.warn("Firestore feedbacks 오류:", err); this.fallback(err); });
+      this.db.collection(COL_DS).onSnapshot(snap=>{
+        this.designs = snap.docs.map(d=>({id:d.id, ...d.data()}));
+        this.emit();
+      }, err=>console.warn("Firestore designs 오류:", err));
+      this.live = true; setModeBadge(true);
+    }catch(e){ console.warn("Firebase 초기화 실패:", e); this.fallback(e); }
+  },
+  fallback(err){
+    if(this._demoStarted) return;
+    this._demoStarted = true; this.live = false;
+    setModeBadge(false, err);
+    // 데모 시드 데이터
+    this.feedbacks = [
+      {id:"demo1", name:"예시·박선생", caseId:"seoa", revised:"환경을 지키자는 주장이 분명하게 드러났어요. 다음에는 ‘바다 동물이 고통받는다’는 문장을 뒷받침할 자료를 한 가지 찾아 제목과 함께 소개해 봅시다.", checks:{ground:true,act:true,safe:true,loop:true}, difficulty:"d4", scene:"s4", votes:2, ts:Date.now()-500000},
+      {id:"demo2", name:"예시·이선생", caseId:"seoa", revised:"참 잘했어요! 환경을 아끼는 마음이 훌륭합니다.", checks:{ground:false,act:false,safe:true,loop:false}, difficulty:"d4", scene:"s4", votes:0, ts:Date.now()-400000},
+      {id:"demo3", name:"예시·최선생", caseId:"minjun", revised:"급식실 일회용 컵 300개라는 구체적인 수치를 든 점이 좋아요. 그 숫자가 왜 ‘줄여야 한다’로 이어지는지 한 문장으로 설명을 덧붙여 봅시다.", checks:{ground:true,act:true,safe:true,loop:true}, difficulty:"d1", scene:"s1", votes:1, ts:Date.now()-300000},
+    ];
+    this.emit();
+  },
+
+  async addFeedback(data){
+    if(this.live){
+      await this.db.collection(COL_FB).add({...data, votes:0, ts:Date.now(),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()});
+    }else{
+      this.feedbacks.push({...data, id:"local"+Date.now(), votes:0, ts:Date.now()});
+      this.emit();
+    }
+  },
+  async addDesign(data){
+    if(this.live){
+      await this.db.collection(COL_DS).add({...data, ts:Date.now(),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()});
+    }else{
+      this.designs.push({...data, id:"local"+Date.now(), ts:Date.now()});
+      this.emit();
+    }
+  },
+  async changeVote(prevId, newId){ // newId=null이면 취소만
+    if(this.live){
+      const inc = firebase.firestore.FieldValue.increment;
+      const batch = this.db.batch();
+      if(prevId) batch.update(this.db.collection(COL_FB).doc(prevId), {votes: inc(-1)});
+      if(newId)  batch.update(this.db.collection(COL_FB).doc(newId),  {votes: inc(1)});
+      await batch.commit();
+    }else{
+      const find = id=>this.feedbacks.find(f=>f.id===id);
+      if(prevId && find(prevId)) find(prevId).votes = Math.max(0,(find(prevId).votes||0)-1);
+      if(newId && find(newId)) find(newId).votes = (find(newId).votes||0)+1;
+      this.emit();
+    }
+  },
+};
+function setModeBadge(live, err){
+  const b = document.getElementById("modeBadge");
+  if(live){ b.className="modebadge live"; b.textContent="● 실시간 연결됨 (Firebase)"; }
+  else{
+    b.className="modebadge demo";
+    b.textContent="⚠ 데모 모드 — Firebase 미연결 (제출은 이 브라우저에만 저장)";
+    b.title = err ? String(err) : "";
+  }
+}
+
+/* ================================================================
+   앱 로직
+   ================================================================ */
+const $ = s=>document.querySelector(s);
+const esc = s=>String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const app = {
+  userName: localStorage.getItem("aifb_name")||"",
+  clientId: localStorage.getItem("aifb_cid")||(()=>{const v="c"+Math.random().toString(36).slice(2,10);localStorage.setItem("aifb_cid",v);return v;})(),
+  currentCase:null, critAnswers:{}, memoAnswers:{}, selDiff:null, selScene:null,
+  galleryCase:"seoa", selGroup:null, designScene:null,
+
+  /* ---------- 공통 ---------- */
+  go(screen){
+    if(screen!=="home" && !this.userName){ this.toast("먼저 이름을 입력해 주세요"); screen="home"; }
+    document.querySelectorAll("section.screen").forEach(s=>s.classList.remove("visible"));
+    $("#screen-"+screen).classList.add("visible");
+    document.querySelectorAll("#stepNav button").forEach(b=>b.classList.toggle("active", b.dataset.screen===screen));
+    window.scrollTo({top:0});
+    if(screen==="gallery") this.renderGallery();
+    if(screen==="analytics") this.renderAnalytics();
+    if(screen==="dashboard") this.renderDashboard();
+  },
+  toast(msg){
+    const t=$("#toast"); t.textContent=msg; t.classList.add("show");
+    clearTimeout(this._tt); this._tt=setTimeout(()=>t.classList.remove("show"), 2400);
+  },
+  saveName(){
+    const v=$("#nameInput").value.trim();
+    if(!v){ this.toast("이름 또는 닉네임을 입력해 주세요"); return; }
+    this.userName=v; localStorage.setItem("aifb_name", v);
+    this.refreshChip(); this.go("learn");
+  },
+  resetUser(){
+    this.userName=""; localStorage.removeItem("aifb_name");
+    this.refreshChip(); this.go("home");
+  },
+  refreshChip(){
+    $("#userChip").style.display = this.userName ? "inline-flex":"none";
+    $("#userChipName").textContent = this.userName;
+    if(this.userName) $("#nameInput").value = this.userName;
+  },
+
+  /* ---------- 1. 기준 알기 ---------- */
+  renderLearn(){
+    $("#transformExamples").innerHTML = CASES.map(c=>`
+      <div class="compare-cols">
+        <div class="aibub">🤖 <b>${c.name}</b> — “${esc(c.aiDraft)}”</div>
+        <div class="arrow">→</div>
+        <div class="tbub">👩‍🏫 ${c.example}</div>
+      </div>`).join("");
+    $("#difficultyTable").innerHTML = DIFFICULTIES.map(d=>{
+      const s=SCENES.find(x=>x.id===d.scene);
+      return `<tr><td>${d.icon} ${d.t}</td><td>${s.icon} ${s.t}</td></tr>`;
+    }).join("");
+  },
+
+  /* ---------- 2. 실습 ---------- */
+  renderCases(){
+    const counts={};
+    store.feedbacks.forEach(f=>counts[f.caseId]=(counts[f.caseId]||0)+1);
+    $("#caseGrid").innerHTML = CASES.map(c=>`
+      <button class="case-card ${this.currentCase===c.id?"selected":""}" onclick="app.selectCase('${c.id}')">
+        <span class="cnt pill b">제출 ${counts[c.id]||0}건</span>
+        <div class="avatar" style="background:${c.color}">${c.emoji}</div>
+        <h4>${c.name}</h4>
+        <div class="ai">🤖 AI 초안: “<u>${esc(c.aiDraft)}</u>”</div>
+        <span class="pill o">검토 포인트: ${esc(c.review.split("—")[0].trim())}</span>
+      </button>`).join("");
+  },
+  selectCase(id){
+    this.currentCase=id; this.critAnswers={}; this.memoAnswers={};
+    const c=CASES.find(x=>x.id===id);
+    this.selDiff=null; this.selScene=null;
+    $("#practiceArea").style.display="block";
+    $("#practiceTitle").innerHTML = `${c.emoji} ${c.name}의 글 — AI 초안 검토·수정`;
+    $("#studentEssay").innerHTML = `<h4>📝 ${c.name}의 주장하는 글</h4>${esc(c.essay)}`;
+    $("#aiDraftBox").innerHTML = `<h4>🤖 AI 피드백 초안</h4>“${esc(c.aiDraft)}”`;
+    $("#reviewNoteBox").innerHTML = `<b>⚠ 교사가 검토할 부분</b>${esc(c.review)}`;
+    $("#criteriaChecks").innerHTML = CRITERIA.map(cr=>`
+      <div class="checkrow">
+        <div class="ctext"><b><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${cr.color};margin-right:6px;"></span>${cr.name}</b><span>${cr.q}</span></div>
+        <div class="seg" id="seg-${cr.id}">
+          <button onclick="app.setCrit('${cr.id}',true)">충족</button>
+          <button onclick="app.setCrit('${cr.id}',false)">보완 필요</button>
+        </div>
+      </div>`).join("");
+    $("#hintChips").innerHTML = `<span style="font-size:12.5px;color:var(--muted);align-self:center;">문장틀 넣기:</span>`+
+      c.hints.map(h=>`<button onclick="app.addHint(this.textContent)">${esc(h)}</button>`).join("");
+    $("#revisedFb").value=""; this.onFbInput();
+    $("#difficultyRadios").innerHTML = DIFFICULTIES.map(d=>`
+      <label><input type="radio" name="diff" onchange="app.setDiff('${d.id}')">
+        <span>${d.icon} ${d.t}${d.id===c.defaultDiff?' <span class="pill y">AI 추천</span>':""}</span></label>`).join("");
+    $("#sceneRadios").innerHTML = SCENES.map(s=>`
+      <label><input type="radio" name="scene" onchange="app.setScene('${s.id}')">
+        <span>${s.icon} ${s.t}</span></label>`).join("");
+    $("#memoChecks").innerHTML = MEMO.map(m=>`
+      <div class="checkrow">
+        <input type="checkbox" id="memo-${m.id}" style="width:19px;height:19px;accent-color:var(--blue);margin-top:3px;" onchange="app.memoAnswers['${m.id}']=this.checked">
+        <div class="ctext"><b>${m.t}</b><span>${m.s}</span></div>
+      </div>`).join("");
+    $("#submitHint").textContent="";
+    this.renderCases();
+    $("#practiceArea").scrollIntoView({behavior:"smooth"});
+  },
+  backToCases(){ $("#practiceArea").style.display="none"; this.currentCase=null; this.renderCases(); window.scrollTo({top:0}); },
+  setCrit(id,val){
+    this.critAnswers[id]=val;
+    const seg=$("#seg-"+id), btns=seg.querySelectorAll("button");
+    btns[0].className = val ? "on-yes":""; btns[1].className = val===false ? "on-no":"";
+  },
+  setDiff(id){
+    this.selDiff=id;
+    const d=DIFFICULTIES.find(x=>x.id===id);
+    // 연결 장면 자동 제안 (아직 선택 전이면)
+    if(!this.selScene){
+      const radios=[...document.querySelectorAll("#sceneRadios input")];
+      const idx=SCENES.findIndex(s=>s.id===d.scene);
+      if(radios[idx]){ radios[idx].checked=true; this.selScene=d.scene; this.toast("어려움에 맞는 수업 장면을 제안했어요. 바꿔도 됩니다!"); }
+    }
+  },
+  setScene(id){ this.selScene=id; },
+  addHint(text){
+    const ta=$("#revisedFb");
+    ta.value = ta.value ? ta.value.replace(/\s*$/," ")+text : text;
+    ta.focus(); this.onFbInput();
+  },
+  onFbInput(){ $("#fbCount").textContent = $("#revisedFb").value.length; },
+
+  async submitFeedback(){
+    const c=CASES.find(x=>x.id===this.currentCase);
+    if(!c) return;
+    const text=$("#revisedFb").value.trim();
+    const problems=[];
+    if(CRITERIA.some(cr=>this.critAnswers[cr.id]===undefined)) problems.push("4대 기준 점검");
+    if(text.length<20) problems.push("수정 피드백(20자 이상)");
+    if(!this.selDiff) problems.push("확인된 어려움 선택");
+    if(!this.selScene) problems.push("다음 수업 장면 선택");
+    if(MEMO.some(m=>!this.memoAnswers[m.id])) problems.push("자기 점검 4항목 확인");
+    if(problems.length){ $("#submitHint").textContent="⚠ 완료해 주세요: "+problems.join(" · "); this.toast("아직 완료되지 않은 항목이 있어요"); return; }
+    const btn=$("#submitFbBtn"); btn.disabled=true; btn.textContent="제출 중…";
+    try{
+      await store.addFeedback({
+        name:this.userName, clientId:this.clientId, caseId:c.id,
+        revised:text, checks:{...this.critAnswers}, difficulty:this.selDiff, scene:this.selScene,
+      });
+      this.toast("제출 완료! 동료 선생님들의 피드백을 함께 봐요 👀");
+      this.galleryCase=c.id;
+      this.go("gallery");
+      this.backToCases();
+    }catch(e){
+      console.error(e); this.toast("제출 실패: "+(e.message||e));
+    }finally{ btn.disabled=false; btn.textContent="수정 피드백 제출하기"; }
+  },
+
+  /* ---------- 3. 함께 보기 · 투표 ---------- */
+  renderGallery(){
+    const counts={};
+    store.feedbacks.forEach(f=>counts[f.caseId]=(counts[f.caseId]||0)+1);
+    $("#galleryTabs").innerHTML = CASES.map(c=>`
+      <button class="${this.galleryCase===c.id?"active":""}" onclick="app.galleryCase='${c.id}';app.renderGallery()">
+        ${c.emoji} ${c.name} (${counts[c.id]||0})</button>`).join("");
+    const list = store.feedbacks.filter(f=>f.caseId===this.galleryCase)
+      .sort((a,b)=>(b.votes||0)-(a.votes||0) || (a.ts||0)-(b.ts||0));
+    const myVote = localStorage.getItem("aifb_vote_"+this.galleryCase);
+    const maxVotes = Math.max(0, ...list.map(f=>f.votes||0));
+    if(!list.length){ $("#galleryList").innerHTML=`<div class="empty">아직 이 학생 글에 제출된 피드백이 없습니다.<br>실습 화면에서 첫 번째 피드백을 제출해 보세요!</div>`; return; }
+    $("#galleryList").innerHTML = list.map(f=>{
+      const isBest = maxVotes>0 && (f.votes||0)===maxVotes;
+      const mine = f.clientId===this.clientId;
+      const critBadges = CRITERIA.map(cr=>{
+        const ok=f.checks && f.checks[cr.id];
+        return `<span class="pill ${ok?cr.pill:""}" style="${ok?"":"background:#f0f0ee;color:#aaa;"}">${cr.name}${ok?" ✓":" –"}</span>`;
+      }).join("");
+      const d=DIFFICULTIES.find(x=>x.id===f.difficulty), s=SCENES.find(x=>x.id===f.scene);
+      return `<div class="fbcard ${isBest?"best":""} ${mine?"mine":""}">
+        ${isBest?'<span class="bestbadge">🏆 BEST</span>':""}
+        <div class="who"><b>${esc(f.name)}</b>${mine?'<span class="pill b">내 피드백</span>':""}</div>
+        <div class="fbtext">${esc(f.revised)}</div>
+        <div class="meta">${critBadges}${d?`<span class="pill y">${d.icon} ${esc(d.t)}</span>`:""}${s?`<span class="pill v">${s.icon} ${esc(s.t)}</span>`:""}</div>
+        <div class="votebar">
+          <button class="votebtn ${myVote===f.id?"voted":""}" ${mine?"disabled title='자신의 피드백에는 투표할 수 없어요'":""}
+            onclick="app.vote('${f.id}')">${myVote===f.id?"❤️ 투표함":"🤍 투표하기"}</button>
+          <span class="votecount"><b>${f.votes||0}</b>표</span>
+        </div>
+      </div>`;
+    }).join("");
+  },
+  async vote(fbId){
+    const key="aifb_vote_"+this.galleryCase;
+    const prev=localStorage.getItem(key);
+    try{
+      if(prev===fbId){ await store.changeVote(fbId,null); localStorage.removeItem(key); this.toast("투표를 취소했어요"); }
+      else{ await store.changeVote(prev,fbId); localStorage.setItem(key,fbId); this.toast("투표 완료! (학생별 1표)"); }
+      if(!store.live) this.renderGallery();
+    }catch(e){ console.error(e); this.toast("투표 실패: "+(e.message||e)); }
+  },
+
+  /* ---------- 4. 데이터 분석 · 맞춤 설계 ---------- */
+  renderAnalytics(){
+    const total=Object.values(CLASSDATA.types).reduce((a,b)=>a+b,0);
+    const worst=CLASSDATA.rubric.reduce((a,b)=>a.v<b.v?a:b);
+    const biggest=DIFFICULTIES.reduce((a,b)=>CLASSDATA.types[b.id]>CLASSDATA.types[a.id]?b:a);
+    $("#statTiles").innerHTML = `
+      <div class="stattile"><div class="k">학급 인원</div><div class="v">${total}<small>명</small></div></div>
+      <div class="stattile"><div class="k">가장 많은 어려움</div><div class="v" style="font-size:15px;line-height:1.4;padding-top:6px;">${biggest.icon} ${biggest.t}</div></div>
+      <div class="stattile"><div class="k">가장 취약한 요소</div><div class="v">${worst.k}<small> ${worst.v}%</small></div></div>
+      <div class="stattile"><div class="k">지원 필요(하위 유형)</div><div class="v">${CLASSDATA.types[biggest.id]}<small>명</small></div></div>`;
+    const maxT=Math.max(...Object.values(CLASSDATA.types));
+    $("#typeChart").innerHTML = DIFFICULTIES.map(d=>{
+      const v=CLASSDATA.types[d.id];
+      return `<div class="hbar-row clickable ${this.selGroup===d.id?"sel":""}" onclick="app.selectGroup('${d.id}')">
+        <div class="lbl">${d.icon} ${d.t}</div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:${v/maxT*100}%"></div></div>
+        <div class="val">${v}</div></div>`;
+    }).join("") + `<div class="chart-sub" style="margin-top:6px;">▲ 막대를 클릭하면 해당 학생군의 상세 데이터가 열립니다</div>`;
+    $("#rubricChart").innerHTML = CLASSDATA.rubric.map(r=>`
+      <div class="hbar-row"><div class="lbl">${r.k}</div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:${r.v}%;background:var(--aqua);"></div></div>
+        <div class="val">${r.v}%</div></div>`).join("");
+    this.renderDesignList();
+  },
+  selectGroup(id){
+    this.selGroup=id; this.renderAnalytics();
+    const d=DIFFICULTIES.find(x=>x.id===id), st=CLASSDATA.stats[id];
+    $("#groupDetailCard").style.display="block";
+    $("#designCard").style.display="block";
+    $("#groupDetailTitle").innerHTML=`${d.icon} 선택한 학생군: ${d.t} (${CLASSDATA.types[id]}명)`;
+    $("#groupDetailDesc").textContent="아래 실제 응답과 데이터를 근거로 맞춤형 피드백을 설계해 보세요.";
+    $("#groupSamples").innerHTML = CLASSDATA.samples[id].map(s=>`<div class="paper" style="padding:10px 14px;margin-bottom:8px;font-size:13.5px;">${esc(s)}</div>`).join("");
+    $("#groupStats").innerHTML = `
+      <div class="crit" style="margin-bottom:8px;"><div class="cname" style="font-size:14px;">📉 ${st.weak}</div><div class="q">${st.note}</div></div>
+      <div class="crit"><div class="cname" style="font-size:14px;">🎯 연결 추천 수업 장면</div><div class="q">${SCENES.find(s=>s.id===d.scene).icon} ${SCENES.find(s=>s.id===d.scene).t}</div></div>`;
+    this.designScene=null;
+    $("#designSceneRadios").innerHTML = SCENES.map(s=>`
+      <label><input type="radio" name="dscene" onchange="app.designScene='${s.id}'">
+        <span>${s.icon} ${s.t}${s.id===d.scene?' <span class="pill y">데이터 추천</span>':""}</span></label>`).join("");
+    $("#groupDetailCard").scrollIntoView({behavior:"smooth"});
+  },
+  async submitDesign(){
+    if(!this.selGroup){ this.toast("먼저 학생군을 선택해 주세요"); return; }
+    const insight=$("#designInsight").value.trim(), fb=$("#designFeedback").value.trim();
+    if(insight.length<10 || fb.length<10){ this.toast("해석과 피드백 문장을 각각 10자 이상 작성해 주세요"); return; }
+    if(!this.designScene){ this.toast("다음 수업에서 바꿀 장면을 선택해 주세요"); return; }
+    try{
+      await store.addDesign({name:this.userName, clientId:this.clientId, group:this.selGroup, insight, feedback:fb, scene:this.designScene});
+      $("#designInsight").value=""; $("#designFeedback").value="";
+      this.toast("맞춤 설계 제출 완료!");
+      if(!store.live) this.renderDesignList();
+    }catch(e){ console.error(e); this.toast("제출 실패: "+(e.message||e)); }
+  },
+  renderDesignList(){
+    const list=[...store.designs].sort((a,b)=>(b.ts||0)-(a.ts||0));
+    if(!list.length){ $("#designList").innerHTML=`<div class="empty">아직 제출된 설계가 없습니다.</div>`; return; }
+    $("#designList").innerHTML = list.map(x=>{
+      const d=DIFFICULTIES.find(t=>t.id===x.group), s=SCENES.find(t=>t.id===x.scene);
+      return `<div class="fbcard ${x.clientId===this.clientId?"mine":""}">
+        <div class="who"><b>${esc(x.name)}</b>${x.clientId===this.clientId?'<span class="pill b">내 설계</span>':""} ${d?`<span class="pill y">${d.icon} ${esc(d.t)}</span>`:""}</div>
+        <div class="fbtext"><b style="color:var(--blue-deep);">데이터 해석:</b> ${esc(x.insight)}<br><b style="color:#0a7a46;">공통 피드백:</b> ${esc(x.feedback)}</div>
+        <div class="meta">${s?`<span class="pill v">다음 수업: ${s.icon} ${esc(s.t)}</span>`:""}</div>
+      </div>`;
+    }).join("");
+  },
+
+  /* ---------- 대시보드 ---------- */
+  renderDashboard(){
+    const fbs=store.feedbacks, dss=store.designs;
+    const teachers=new Set([...fbs.map(f=>f.name),...dss.map(d=>d.name)]);
+    const totalVotes=fbs.reduce((a,f)=>a+(f.votes||0),0);
+    $("#dashTiles").innerHTML=`
+      <div class="stattile"><div class="k">참여 교사</div><div class="v">${teachers.size}<small>명</small></div></div>
+      <div class="stattile"><div class="k">수정 피드백 제출</div><div class="v">${fbs.length}<small>건</small></div></div>
+      <div class="stattile"><div class="k">총 투표 수</div><div class="v">${totalVotes}<small>표</small></div></div>
+      <div class="stattile"><div class="k">맞춤 설계 제출</div><div class="v">${dss.length}<small>건</small></div></div>`;
+    const caseCounts=CASES.map(c=>({c, n:fbs.filter(f=>f.caseId===c.id).length}));
+    const maxC=Math.max(1,...caseCounts.map(x=>x.n));
+    $("#dashCaseChart").innerHTML=caseCounts.map(x=>`
+      <div class="hbar-row"><div class="lbl">${x.c.emoji} ${x.c.name}</div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:${x.n/maxC*100}%"></div></div>
+        <div class="val">${x.n}</div></div>`).join("");
+    $("#dashCritChart").innerHTML=CRITERIA.map(cr=>{
+      const answered=fbs.filter(f=>f.checks && f.checks[cr.id]!==undefined);
+      const pct=answered.length?Math.round(answered.filter(f=>f.checks[cr.id]).length/answered.length*100):0;
+      return `<div class="hbar-row"><div class="lbl">${cr.name}</div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:${pct}%;background:${cr.color};"></div></div>
+        <div class="val">${pct}%</div></div>`;
+    }).join("")+`<div class="chart-sub" style="margin-top:6px;">낮은 기준일수록 AI 초안이 그 기준을 자주 놓친다는 뜻 → 검토 포인트</div>`;
+    $("#dashBest").innerHTML=CASES.map(c=>{
+      const list=fbs.filter(f=>f.caseId===c.id).sort((a,b)=>(b.votes||0)-(a.votes||0));
+      const top=list[0];
+      if(!top || !(top.votes>0)) return `<div class="fbcard"><div class="who"><b>${c.emoji} ${c.name}</b></div><div class="fbtext" style="color:var(--muted);">아직 득표한 피드백이 없습니다.</div></div>`;
+      return `<div class="fbcard best"><span class="bestbadge">🏆 ${top.votes}표</span>
+        <div class="who"><b>${c.emoji} ${c.name}</b> · ${esc(top.name)} 선생님</div>
+        <div class="fbtext">${esc(top.revised)}</div></div>`;
+    }).join("");
+    const diffCounts=DIFFICULTIES.map(d=>({d, n:fbs.filter(f=>f.difficulty===d.id).length}));
+    const maxD=Math.max(1,...diffCounts.map(x=>x.n));
+    $("#dashDiffChart").innerHTML=diffCounts.map(x=>`
+      <div class="hbar-row"><div class="lbl">${x.d.icon} ${x.d.t}</div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:${x.n/maxD*100}%;background:var(--violet);"></div></div>
+        <div class="val">${x.n}</div></div>`).join("");
+  },
+
+  downloadCSV(kind){
+    let rows, name;
+    if(kind==="feedbacks"){
+      name="교사_수정_피드백.csv";
+      rows=[["이름","학생사례","수정 피드백","근거성","실행성","안전성","환류성","확인된 어려움","다음 수업 장면"]];
+      store.feedbacks.forEach(f=>{
+        const c=CASES.find(x=>x.id===f.caseId), d=DIFFICULTIES.find(x=>x.id===f.difficulty), s=SCENES.find(x=>x.id===f.scene);
+        rows.push([f.name, c?c.name:f.caseId, f.revised,
+          ...CRITERIA.map(cr=>f.checks&&f.checks[cr.id]?"충족":"보완필요"), d?d.t:"", s?s.t:""]);
+      });
+    }else{
+      name="맞춤형_피드백_설계.csv";
+      rows=[["이름","학생군","데이터 해석","공통 피드백","다음 수업 장면"]];
+      store.designs.forEach(x=>{
+        const d=DIFFICULTIES.find(t=>t.id===x.group), s=SCENES.find(t=>t.id===x.scene);
+        rows.push([x.name, d?d.t:"", x.insight, x.feedback, s?s.t:""]);
+      });
+    }
+    const csv="﻿"+rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+    a.download=name; a.click(); URL.revokeObjectURL(a.href);
+  },
+};
+
+/* ================================================================
+   초기화
+   ================================================================ */
+document.querySelectorAll("#stepNav button").forEach(b=>b.addEventListener("click",()=>app.go(b.dataset.screen)));
+app.renderLearn();
+app.renderCases();
+app.refreshChip();
+store.onChange(()=>{
+  app.renderCases();
+  if($("#screen-gallery").classList.contains("visible")) app.renderGallery();
+  if($("#screen-analytics").classList.contains("visible")) app.renderDesignList();
+  if($("#screen-dashboard").classList.contains("visible")) app.renderDashboard();
+});
+store.init();
+if(app.userName) app.go("learn");
+</script>
+
+</body>
+</html>
